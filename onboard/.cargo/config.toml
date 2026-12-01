@@ -1,11 +1,10 @@
-[target.xtensa-esp32s3-none-elf]
-runner = "espflash flash --monitor"
+[target.thumbv7em-none-eabihf]
+# Flash over SWD (ST-LINK etc.) and stream defmt logs back over RTT.
+runner = "probe-rs run --chip STM32G474RETx"
 
 [build]
-target = "xtensa-esp32s3-none-elf"
-# hides the RWX warning about esp-hal linker placing code and data in one segment that is both writable
-# and executable, which is normal on this chip, which has no MMU or memory protection
-rustflags = ["-C", "link-arg=-nostartfiles", "-C", "link-arg=-Tlinkall.x", "-C", "link-arg=-Wl,--no-warn-rwx-segments"]
+# Cortex-M4F with hardware floating point.
+target = "thumbv7em-none-eabihf"
 
-[unstable]
-build-std = ["core"]
+[env]
+DEFMT_LOG = "debug"

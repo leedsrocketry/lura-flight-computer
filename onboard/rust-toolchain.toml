@@ -1,2 +1,4 @@
 [toolchain]
-channel = "esp"
+channel = "stable"
+targets = ["thumbv7em-none-eabihf"]
+components = ["rust-src", "llvm-tools"]

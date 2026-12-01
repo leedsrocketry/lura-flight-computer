@@ -3,24 +3,33 @@
 
 mod rf;
 
+use defmt::{error, info, warn};
 use embassy_executor::Spawner;
+use embassy_stm32::{
+    Config, Peri, bind_interrupts, dma,
+    exti::{self, ExtiInput},
+    gpio::{Level, Output, Pull, Speed},
+    interrupt, peripherals,
+    rcc::{Pll, PllMul, PllPreDiv, PllRDiv, PllSource, Sysclk},
+    spi::{Config as SpiConfig, Spi},
+    time::Hertz,
+};
 use embassy_sync::{blocking_mutex::raw::CriticalSectionRawMutex, channel::Channel};
 use embassy_time::{Duration, Instant, Ticker, Timer};
-use esp_backtrace as _;
-use esp_hal::{
-    gpio::{Input, InputConfig, Level, Output, OutputConfig},
-    spi::master::{Config as SpiConfig, Spi},
-    time::Rate,
-    timer::timg::TimerGroup,
-};
-use esp_println::println;
-use proto::Message;
+use proto::rf::Message;
+use {defmt_rtt as _, panic_probe as _};
 
 use crate::rf::{RF, Sx1262Radio};
 
 type Rf = RF<Sx1262Radio>;
 
-esp_bootloader_esp_idf::esp_app_desc!();
+// Route the interrupts used by async drivers to embassy's handlers.
+bind_interrupts!(struct Irqs {
+    EXTI1 => exti::InterruptHandler<interrupt::typelevel::EXTI1>;
+    EXTI2 => exti::InterruptHandler<interrupt::typelevel::EXTI2>;
+    DMA1_CHANNEL1 => dma::InterruptHandler<peripherals::DMA1_CH1>;
+    DMA1_CHANNEL2 => dma::InterruptHandler<peripherals::DMA1_CH2>;
+});
 
 /// A queue that passes readings from the sensor task to the telemetry task.
 /// It holds up to 16 readings; if it is full, the sender waits.
@@ -41,9 +50,8 @@ async fn sensor_task() {
     }
 }
 
-/// Pretend radio: takes readings out of the channel and "transmits" them.
-/// The 50 ms delay stands in for a slow radio transmission. It does not
-/// slow down the sensor task, because while this task waits, the others run.
+/// Takes readings out of the channel and transmits them. While this task
+/// waits on the radio, the others run.
 #[embassy_executor::task]
 async fn telemetry_task(radio: Sx1262Radio) {
     // The task owns the RF, so nothing needs to be borrowed for 'static.
@@ -51,92 +59,106 @@ async fn telemetry_task(radio: Sx1262Radio) {
     loop {
         let message = READINGS.receive().await;
         if let Err(err) = rf.transmit_message(message).await {
-            println!("TX failed: {:?}", err);
+            warn!("TX failed: {}", defmt::Debug2Format(&err));
         }
     }
 }
 
+/// SX1262 wiring. Provisional; change to match the PCB.
+///   SPI1: SCK=PA5  MISO=PA6  MOSI=PA7  NSS=PA4
+///   RESET=PB0  BUSY=PB1 (EXTI1)  DIO1=PB2 (EXTI2)
+/// BUSY and DIO1 must be on different EXTI line numbers.
+struct RadioPins {
+    spi: Peri<'static, peripherals::SPI1>,
+    sck: Peri<'static, peripherals::PA5>,
+    miso: Peri<'static, peripherals::PA6>,
+    mosi: Peri<'static, peripherals::PA7>,
+    nss: Peri<'static, peripherals::PA4>,
+    reset: Peri<'static, peripherals::PB0>,
+    busy: Peri<'static, peripherals::PB1>,
+    busy_exti: Peri<'static, peripherals::EXTI1>,
+    dio1: Peri<'static, peripherals::PB2>,
+    dio1_exti: Peri<'static, peripherals::EXTI2>,
+    tx_dma: Peri<'static, peripherals::DMA1_CH1>,
+    rx_dma: Peri<'static, peripherals::DMA1_CH2>,
+}
+
 /// Bring up SPI, the control pins and the SX1262. Returns `None` (after
-/// printing why) if any step fails.
-#[allow(clippy::too_many_arguments)]
-async fn init_radio(
-    spi2: esp_hal::peripherals::SPI2<'static>,
-    sck: esp_hal::peripherals::GPIO12<'static>,
-    mosi: esp_hal::peripherals::GPIO11<'static>,
-    miso: esp_hal::peripherals::GPIO13<'static>,
-    nss: esp_hal::peripherals::GPIO10<'static>,
-    reset: esp_hal::peripherals::GPIO6<'static>,
-    busy: esp_hal::peripherals::GPIO5<'static>,
-    dio1: esp_hal::peripherals::GPIO4<'static>,
-) -> Option<Sx1262Radio> {
-    let bus = match Spi::new(spi2, SpiConfig::default().with_frequency(Rate::from_mhz(8))) {
-        Ok(bus) => bus
-            .with_sck(sck)
-            .with_mosi(mosi)
-            .with_miso(miso)
-            .into_async(),
-        Err(err) => {
-            println!("SPI config error: {:?}", err);
-            return None;
-        }
-    };
-    let nss = Output::new(nss, Level::High, OutputConfig::default());
-    let reset = Output::new(reset, Level::High, OutputConfig::default());
-    let busy = Input::new(busy, InputConfig::default());
-    let dio1 = Input::new(dio1, InputConfig::default());
+/// logging why) if any step fails.
+async fn init_radio(p: RadioPins) -> Option<Sx1262Radio> {
+    let mut spi_config = SpiConfig::default();
+    spi_config.frequency = Hertz::mhz(8);
+    let bus = Spi::new(p.spi, p.sck, p.mosi, p.miso, p.tx_dma, p.rx_dma, Irqs, spi_config);
+
+    let nss = Output::new(p.nss, Level::High, Speed::VeryHigh);
+    let reset = Output::new(p.reset, Level::High, Speed::Low);
+    let busy = ExtiInput::new(p.busy, p.busy_exti, Pull::None, Irqs);
+    let dio1 = ExtiInput::new(p.dio1, p.dio1_exti, Pull::Down, Irqs);
 
     let Ok(spi) = rf::spi_device(bus, nss);
     match Sx1262Radio::new(spi, reset, dio1, busy).await {
         Ok(radio) => Some(radio),
         Err(err) => {
-            println!("SX1262 init error: {:?}", err);
+            error!("SX1262 init error: {}", defmt::Debug2Format(&err));
             None
         }
     }
 }
 
-#[esp_rtos::main]
+/// 170 MHz SYSCLK from the internal 16 MHz HSI: 16 / 4 * 85 / 2.
+/// Swap `PllSource::HSI` for an HSE config once the board has a crystal.
+fn clock_config() -> Config {
+    let mut config = Config::default();
+    config.rcc.pll = Some(Pll {
+        source: PllSource::HSI,
+        prediv: PllPreDiv::DIV4,
+        mul: PllMul::MUL85,
+        divp: None,
+        divq: None,
+        divr: Some(PllRDiv::DIV2),
+    });
+    config.rcc.sys = Sysclk::PLL1_R;
+    config.rcc.boost = true; // required above 150 MHz
+    config
+}
+
+#[embassy_executor::main]
 async fn main(spawner: Spawner) -> ! {
-    let peripherals = esp_hal::init(esp_hal::Config::default());
+    let p = embassy_stm32::init(clock_config());
 
-    // Start the scheduler. It uses a hardware timer to know when to wake tasks.
-    let timg0 = TimerGroup::new(peripherals.TIMG0);
-    esp_rtos::start(timg0.timer0, peripherals.FROM_CPU_INTR0);
-
-    println!("onboard: telemetry protocol v{}", proto::PROTOCOL_VERSION);
+    info!("onboard: telemetry protocol v{}", proto::rf::PROTOCOL_VERSION);
 
     match sensor_task() {
         Ok(token) => spawner.spawn(token),
-        Err(err) => println!("could not start sensor_task: {:?}", err),
+        Err(err) => error!("could not start sensor_task: {}", err),
     }
 
-    // Provisional SX1262 wiring (hardware not built yet; change freely).
-    // Avoids strapping pins (0, 3, 45, 46) and flash/PSRAM pins (26-37).
-    //   SCK=GPIO12  MOSI=GPIO11  MISO=GPIO13  NSS=GPIO10  (SPI2 default pins)
-    //   RESET=GPIO6  BUSY=GPIO5  DIO1=GPIO4
-    match init_radio(
-        peripherals.SPI2,
-        peripherals.GPIO12,
-        peripherals.GPIO11,
-        peripherals.GPIO13,
-        peripherals.GPIO10,
-        peripherals.GPIO6,
-        peripherals.GPIO5,
-        peripherals.GPIO4,
-    )
-    .await
-    {
+    let radio_pins = RadioPins {
+        spi: p.SPI1,
+        sck: p.PA5,
+        miso: p.PA6,
+        mosi: p.PA7,
+        nss: p.PA4,
+        reset: p.PB0,
+        busy: p.PB1,
+        busy_exti: p.EXTI1,
+        dio1: p.PB2,
+        dio1_exti: p.EXTI2,
+        tx_dma: p.DMA1_CH1,
+        rx_dma: p.DMA1_CH2,
+    };
+    match init_radio(radio_pins).await {
         Some(radio) => match telemetry_task(radio) {
             Ok(token) => spawner.spawn(token),
-            Err(err) => println!("could not start telemetry_task: {:?}", err),
+            Err(err) => error!("could not start telemetry_task: {}", err),
         },
         // Keep flying without telemetry rather than halting.
-        None => println!("radio init failed; telemetry disabled"),
+        None => warn!("radio init failed; telemetry disabled"),
     }
 
     // main is a task too: use it as a once-per-second heartbeat.
     loop {
-        println!("heartbeat: alive, uptime {} s", Instant::now().as_secs());
+        info!("heartbeat: alive, uptime {} s", Instant::now().as_secs());
         Timer::after(Duration::from_secs(1)).await;
     }
 }

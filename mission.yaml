@@ -28,17 +28,30 @@ mission:
       # on launchpad
       pad:
         hold: [buzzer]
+        transmit: [configuration, imu, gps, battery]
+        store: []
+        rf_strategy: round_robin
       # ascending
       ascent:
+        transmit: [imu, gps]
+        store: [imu, gps]
+        rf_strategy: round_robin
       # drogue parachute descent
       drogue_descent:
         on_enter: [{ fire: drogue }]
+        transmit: [imu, gps]
+        store: [imu, gps]
+        rf_strategy: round_robin
       # main parachute descent
       main_descent:
         on_enter: [{ fire: main }]
+        transmit: [imu, gps]
+        rf_strategy: round_robin
       # parachute has landed
       landed:
         hold: [buzzer]
+        transmit: [gps, battery]
+        store: [gps, battery]
 
     initial_state: pad
 
@@ -69,3 +82,15 @@ mission:
 #
 # --------- PRIMARY AVIONICS END ---------- #
 #
+  launch_coordinates:
+    latitude: 12345
+    longitude: 12345
+    altitude_m: 12345
+
+  ground_station_coordinates:
+    latitude: 12345
+    longitude: 12345
+    altitude_m: 12345
+  
+  rf_strategy:
+    

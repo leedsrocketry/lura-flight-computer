@@ -5,8 +5,7 @@
 //! through the `lora-phy` crate; [`LogRadio`] is a print-only stand-in.
 
 use embassy_time::Instant;
-use esp_println::println;
-use proto::{Frame, Header, Message};
+use proto::rf::{Frame, Header, Message};
 
 /// Carrier frequency: EU 868 MHz sub-band g1 (868.0-868.6 MHz, 1 % duty
 /// cycle, 25 mW ERP). 868.1 MHz is the first standard LoRaWAN channel.
@@ -77,7 +76,7 @@ impl Radio for LogRadio {
     type Error = core::convert::Infallible;
 
     async fn transmit(&mut self, payload: &[u8]) -> Result<(), Self::Error> {
-        println!("radio(sim): {} bytes {:02x?}", payload.len(), payload);
+        defmt::info!("radio(sim): {} bytes {=[u8]:02x}", payload.len(), payload);
         Ok(())
     }
 }
@@ -85,10 +84,11 @@ impl Radio for LogRadio {
 // ---- SX1262 driver ---------------------------------------------------------
 
 use embedded_hal_bus::spi::ExclusiveDevice;
-use esp_hal::{
-    Async,
-    gpio::{Input, Output},
-    spi::master::Spi,
+use embassy_stm32::{
+    exti::ExtiInput,
+    gpio::Output,
+    mode::Async,
+    spi::{Spi, mode::Master},
 };
 use lora_phy::{
     LoRa,
@@ -97,11 +97,12 @@ use lora_phy::{
     sx126x::{self, Sx126x, Sx1262},
 };
 
-type SpiDev = ExclusiveDevice<Spi<'static, Async>, Output<'static>, embassy_time::Delay>;
-type Iv = GenericSx126xInterfaceVariant<Output<'static>, Input<'static>>;
+type SpiDev = ExclusiveDevice<Spi<'static, Async, Master>, Output<'static>, embassy_time::Delay>;
+/// BUSY and DIO1 are EXTI inputs so the driver can `await` their edges.
+type Iv = GenericSx126xInterfaceVariant<Output<'static>, ExtiInput<'static, Async>>;
 
 /// Build the SPI device (bus + chip-select) for the radio.
-pub fn spi_device(bus: Spi<'static, Async>, cs: Output<'static>) -> Result<SpiDev, core::convert::Infallible> {
+pub fn spi_device(bus: Spi<'static, Async, Master>, cs: Output<'static>) -> Result<SpiDev, core::convert::Infallible> {
     ExclusiveDevice::new(bus, cs, embassy_time::Delay)
 }
 
@@ -116,8 +117,8 @@ impl Sx1262Radio {
     pub async fn new(
         spi: SpiDev,
         reset: Output<'static>,
-        dio1: Input<'static>,
-        busy: Input<'static>,
+        dio1: ExtiInput<'static, Async>,
+        busy: ExtiInput<'static, Async>,
     ) -> Result<Self, RadioError> {
         let iv = GenericSx126xInterfaceVariant::new(reset, dio1, busy, None, None)?;
         let config = sx126x::Config {

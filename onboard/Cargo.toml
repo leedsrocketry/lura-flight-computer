@@ -6,14 +6,15 @@ edition = "2024"
 [dependencies]
 postcard = { version = "1" }
 proto = { path = "../proto" }
-esp-hal = { version = "1.2.2", features = ["esp32s3", "unstable"] }
-esp-backtrace = { version = "0.20.0", features = ["esp32s3", "panic-handler", "println"] }
-esp-println = { version = "0.18.0", features = ["esp32s3"] }
-esp-rtos = { version = "0.4.0", features = ["esp32s3", "embassy"] }
-embassy-executor = "0.10"
-embassy-time = "0.5"
-embassy-sync = "0.8"
-esp-bootloader-esp-idf = { version = "0.6.0", features = ["esp32s3"] }
+embassy-stm32 = { version = "0.6.0", features = ["stm32g474re", "dual-bank", "defmt", "rt", "memory-x", "time-driver-any", "exti", "unstable-pac"] }
+embassy-executor = { version = "0.10", features = ["platform-cortex-m", "executor-thread", "defmt"] }
+embassy-time = { version = "0.5", features = ["defmt", "defmt-timestamp-uptime", "tick-hz-1_000_000"] }
+embassy-sync = { version = "0.8", features = ["defmt"] }
+cortex-m = { version = "0.7.7", features = ["inline-asm", "critical-section-single-core"] }
+cortex-m-rt = "0.7.5"
+defmt = "1.0"
+defmt-rtt = "1.0"
+panic-probe = { version = "1.0", features = ["print-defmt"] }
 heapless = "0.9.3"
 lora-phy = "3.0.1"
 embedded-hal-bus = { version = "0.3.0", features = ["async"] }
@@ -21,9 +22,13 @@ embedded-hal-async = "1.0.0"
 
 [profile.dev]
 opt-level = "s"
+debug = 2
 
 [profile.release]
 opt-level = "s"
+debug = 2 # symbols stay on the host; they are not flashed, but defmt/probe-rs need them
+lto = "fat"
+codegen-units = 1
 
 [lints.rust]
 unsafe_code = "deny"

@@ -1,8 +1,8 @@
 # Workspace for the crates that build on your computer.
 #
-# `onboard` is excluded because it builds for the ESP32 with a different
-# toolchain and target (see onboard/rust-toolchain.toml and
-# onboard/.cargo/config.toml). Build it from inside the onboard/ directory.
+# `onboard` is excluded because it builds for the STM32G474 (thumbv7em-none-eabihf)
+# with its own target, linker scripts and runner (see onboard/.cargo/config.toml).
+# Build it from inside the onboard/ directory.
 [workspace]
 resolver = "3"
 members = ["proto", "ground"]

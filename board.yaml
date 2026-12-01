@@ -1,62 +1,88 @@
 board:
-  pyro_arm: GPIO18 # shared arm switch for all pyro channels (optional)
+  # STM32G474RE pin names. Avoid PA13/PA14 (SWD), PB3 (SWO) and PG10 (NRST).
+  # Interrupt pins need distinct pin numbers (EXTI line = pin number).
+  pyro_arm: PC0 # shared arm switch for all pyro channels (optional)
   outputs:
-    drogue: { pyro: { fire: GPIO11, sense: { pin: GPIO1, mode: adc } } }
-    main: { pyro: { fire: GPIO12, sense: { pin: GPIO2, mode: digital } } }
-    buzzer: { pin: GPIO15 }
+    drogue: { pyro: { fire: PC6, sense: { pin: PA0, mode: adc } } } # PA0 = ADC1_IN1
+    main: { pyro: { fire: PC7, sense: { pin: PC5, mode: digital } } }
+    buzzer: { pin: PB6 } # TIM4_CH1 if PWM is wanted
     mock1: { mock: true }
 
   # define connected buses
   # bus interfaces such as I2C and SPI are shared so they need to be defined separately from sensors
   buses:
-    i2c0:
+    i2c1:
       interface: i2c
-      peripheral: I2C0
-      sda: GPIO6
-      scl: GPIO7
+      peripheral: I2C1
+      sda: PB7
+      scl: PB8
       frequency_hz: 400000
 
-    spi0:
+    spi1:
       interface: spi
-      peripheral: SPI2
-      sclk: GPIO4
-      mosi: GPIO5
-      miso: GPIO3
+      peripheral: SPI1
+      sclk: PA5
+      mosi: PA7
+      miso: PA6
       frequency_hz: 8000000
 
-    uart0:
+    usart1:
       interface: uart
-      peripheral: UART1
-      tx: GPIO20
-      rx: GPIO21
+      peripheral: USART1
+      tx: PA9
+      rx: PA10
       baud_rate: 115200
 
   sensors:
     barometer:
       driver: bmp390 # each barometer will have a different protocol over a bus
-      bus: i2c0
+      bus: i2c1
       address: 0x77 # address within the bus
 
     imu:
       driver: icm42688
-      bus: spi0
-      cs: GPIO10
-      interrupt: GPIO0
+      bus: spi1
+      cs: PB12
+      interrupt: PC4
 
     gps:
       driver: ublox
-      bus: uart0
+      bus: usart1
 
   radios:
     # the drivers defined here tell the buildscript what drivers to include in the binary
     # multiple drivers can be defined, any transmission will be sent to all radios
     - driver: serial # mock RF that outputs to serial output
-    - driver: sx1262
-      bus: spi0
-      cs: GPIO1
-      busy: GPIO2
-      dio1: GPIO8
-      reset: GPIO9
-      frequency_hz: 868100000 # 868 MHz G1 subband
-      tx_power_dbm: 14 # 14 dBm is the EU default limit for the g1 sub-band
       # etc
+    - driver: switch # based on the binary state of the control_pin, pick either radio
+      control_pin: GPIO17
+      high: 
+        driver: sx1262
+        bus: spi1
+        cs: PA4
+        busy: PB1
+        dio1: PB2
+        reset: PB0
+        frequency_hz: 868100000 # 868 MHz G1 subband
+        tx_power_dbm: 14 # 14 dBm is the EU default limit for the g1 sub-band
+        duty_cycle: 0.1 # 10%
+        # multiple antennas can be defined for the same radio
+        # so different RF strategies can be used: e.g. round_robin or the one pointing upwards
+        antennas:
+          - control_pin: GPIO14 # pin to enable the antenna
+            angle_deg: 0 # where the antenna is distributed physically around the rocket
+          - control_pin: GPIO15
+            angle_deg: 120
+          - control_pin: GPIO16
+            angle_deg: 240
+      low:
+        driver: sx1280
+        bus: spi2
+        cs: PA5
+        busy: PB3
+        dio1: PB4
+        reset: PB5
+        frequency_hz: 2400000000 # 2.4 GHz
+        # etc
+      
+  
