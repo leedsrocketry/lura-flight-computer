@@ -8,7 +8,7 @@
         // Explicitly register both Cargo projects.
         "linkedProjects": [
           "Cargo.toml",
-          "onboard/Cargo.toml"
+          "onboard/firmware/Cargo.toml"
         ],
 
         // Don't check all targets, including tests.

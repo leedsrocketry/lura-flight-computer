@@ -16,10 +16,11 @@ use embassy_stm32::{
 };
 use embassy_sync::{blocking_mutex::raw::CriticalSectionRawMutex, channel::Channel};
 use embassy_time::{Duration, Instant, Ticker, Timer};
+use onboard_core::rf::RF;
 use proto::rf::Message;
 use {defmt_rtt as _, panic_probe as _};
 
-use crate::rf::{RF, Sx1262Radio};
+use crate::rf::Sx1262Radio;
 
 type Rf = RF<Sx1262Radio>;
 
@@ -58,7 +59,7 @@ async fn telemetry_task(radio: Sx1262Radio) {
     let mut rf = Rf::new(radio);
     loop {
         let message = READINGS.receive().await;
-        if let Err(err) = rf.transmit_message(message).await {
+        if let Err(err) = rf.transmit_message(message, rf::now_ms()).await {
             warn!("TX failed: {}", defmt::Debug2Format(&err));
         }
     }

@@ -1,12 +1,15 @@
 # Workspace for the crates that build on your computer.
 #
-# `onboard` is excluded because it builds for the STM32G474 (thumbv7em-none-eabihf)
-# with its own target, linker scripts and runner (see onboard/.cargo/config.toml).
-# Build it from inside the onboard/ directory.
+# `onboard/firmware` is excluded because it builds for the STM32G474 (thumbv7em-none-eabihf)
+# with its own target, linker scripts and runner (see onboard/firmware/.cargo/config.toml).
+# Build it from inside the onboard/firmware/ directory.
+#
+# `onboard/core` holds the hardware-independent flight logic and is a normal member,
+# so `cargo test` at the root tests it on the host.
 [workspace]
 resolver = "3"
-members = ["proto", "ground"]
-exclude = ["onboard"]
+members = ["proto", "ground", "onboard/core"]
+exclude = ["onboard/firmware"]
 
 [workspace.lints.rust]
 unsafe_code = "deny"

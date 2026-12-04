@@ -30,6 +30,15 @@ To ensure correctness, the YAML will be parsed using the YAML 1.2 spec.
 
 ## Onboard computer
 
+The onboard code is split into two crates:
+
+- **`onboard/core`** (`onboard-core`): hardware-independent `no_std` logic — sensor data processing,
+  the mission finite-state-machine and RF framing. It has no Embassy/HAL dependencies, so it is a
+  member of the root workspace and is unit-tested on the host with `cargo test`.
+- **`onboard/firmware`** (`onboard`): the STM32 binary. Owns everything board-specific — Embassy
+  executor and tasks, `embassy-stm32` peripherals, pin assignments, radio/sensor drivers and defmt
+  logging — and feeds `onboard-core` through traits such as `onboard_core::rf::Radio`.
+
 The two configuration files are read at compile-time to conditionally compile the necessary drivers,
 and define the structures of the finite-state-machine. This reduces runtime overhead on the embedded
 microcontroller, and ensures correctness before flashing onto the board.

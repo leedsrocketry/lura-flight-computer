@@ -1,0 +1,17 @@
+[package]
+name = "onboard-core"
+version = "0.1.0"
+edition = "2024"
+description = "Hardware-independent flight logic: data processing, mission FSM and RF framing."
+
+# Must stay `no_std` and free of board/HAL dependencies (embassy-stm32,
+# cortex-m, defmt, ...) so it builds and tests on the host with `cargo test`.
+[dependencies]
+postcard = { version = "1", default-features = false }
+proto = { path = "../../proto" }
+
+[dev-dependencies]
+embassy-futures = "0.1"
+
+[lints]
+workspace = true

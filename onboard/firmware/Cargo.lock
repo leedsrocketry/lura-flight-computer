@@ -823,7 +823,16 @@ dependencies = [
  "embedded-hal-bus",
  "heapless 0.9.4",
  "lora-phy",
+ "onboard-core",
  "panic-probe",
+ "postcard",
+ "proto",
+]
+
+[[package]]
+name = "onboard-core"
+version = "0.1.0"
+dependencies = [
  "postcard",
  "proto",
 ]

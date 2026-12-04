@@ -23,7 +23,7 @@
         // about both projects explicitly.
         "rust-analyzer.linkedProjects": [
           "Cargo.toml",
-          "onboard/Cargo.toml"
+          "onboard/firmware/Cargo.toml"
         ],
         // Don't try to run tests for the STM32 target (they can't run here).
         "rust-analyzer.check.allTargets": false
@@ -37,5 +37,5 @@
   },
 
   // Fetch dependencies for both projects so the first build is quicker.
-  "postCreateCommand": "cargo fetch && cd onboard && cargo fetch"
+  "postCreateCommand": "cargo fetch && cd onboard/firmware && cargo fetch"
 }

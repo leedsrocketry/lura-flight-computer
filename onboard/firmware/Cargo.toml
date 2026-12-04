@@ -5,7 +5,8 @@ edition = "2024"
 
 [dependencies]
 postcard = { version = "1" }
-proto = { path = "../proto" }
+proto = { path = "../../proto" }
+onboard-core = { path = "../core" }
 embassy-stm32 = { version = "0.6.0", features = ["stm32g474re", "dual-bank", "defmt", "rt", "memory-x", "time-driver-any", "exti", "unstable-pac"] }
 embassy-executor = { version = "0.10", features = ["platform-cortex-m", "executor-thread", "defmt"] }
 embassy-time = { version = "0.5", features = ["defmt", "defmt-timestamp-uptime", "tick-hz-1_000_000"] }
