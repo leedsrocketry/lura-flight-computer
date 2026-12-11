@@ -8,10 +8,21 @@ description = "Hardware-independent flight logic: data processing, mission FSM a
 # cortex-m, defmt, ...) so it builds and tests on the host with `cargo test`.
 [dependencies]
 postcard = { version = "1", default-features = false }
+heapless = "0.9.3"
 proto = { path = "../../proto" }
+libm = "0.2.16"
 
 [dev-dependencies]
 embassy-futures = "0.1"
 
+[features]
+default = []
+f64 = []
+
 [lints]
 workspace = true
+
+[build-dependencies]
+indexmap = { version = "2.14.2", features = ["serde"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_yaml = "0.9.34"

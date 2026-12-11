@@ -3,20 +3,13 @@
 //! The chip driver sits behind the [`Radio`] trait, implemented by the
 //! firmware crate for real hardware and by test doubles on the host.
 
+use crate::hal::Radio;
 use proto::rf::{Frame, Header, Message};
 
 /// Largest encoded frame we will send. The biggest `Message` is ~40 bytes
 /// after postcard + COBS; LoRa itself allows 255.
 pub const MAX_FRAME_LEN: usize = 64;
 
-/// What the telemetry code needs from a radio chip.
-#[allow(async_fn_in_trait)] // only used with concrete types, never `dyn` / `Send`-bounded
-pub trait Radio {
-    type Error: core::fmt::Debug;
-
-    /// Send one packet and return once it is on air.
-    async fn transmit(&mut self, payload: &[u8]) -> Result<(), Self::Error>;
-}
 
 #[allow(dead_code)] // payloads are only read through Debug
 #[derive(Debug)]

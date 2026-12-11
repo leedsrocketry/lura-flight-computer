@@ -1,11 +1,11 @@
-//! Board-specific radio drivers implementing [`onboard_core::rf::Radio`].
+//! Board-specific radio drivers implementing [`onboard_core::hal::Radio`].
 //!
 //! The hardware is not designed yet, so [`Sx1262Radio`] targets the common
 //! SX1262 (868 MHz EU) through the `lora-phy` crate; [`LogRadio`] is a
 //! print-only stand-in.
 
 use embassy_time::Instant;
-use onboard_core::rf::Radio;
+use onboard_core::hal::Radio;
 
 /// Carrier frequency: EU 868 MHz sub-band g1 (868.0-868.6 MHz, 1 % duty
 /// cycle, 25 mW ERP). 868.1 MHz is the first standard LoRaWAN channel.
